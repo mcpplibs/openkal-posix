@@ -1,3 +1,4 @@
+#include "general.h"
 // openkal-posix: openkal's interfaces written above a POSIX C library.
 //
 // The specification lets an implementation be built upon a C library, beneath
@@ -284,7 +285,7 @@ void kal_time_sleep(kal_duration ns) {
     timespec t{ time_t(ns / 1000000000ull), long(ns % 1000000000ull) };
     while (nanosleep(&t, &t) != 0 && errno == EINTR) {}
 }
-kal_uintptr kal_time_props(void) { return KAL_TIME_PROP_WALL_AVAILABLE | KAL_TIME_PROP_SLEEP_PRECISE; }
+kal_uintptr okpx_time_props(void) { return KAL_TIME_PROP_WALL_AVAILABLE | KAL_TIME_PROP_SLEEP_PRECISE; }
 
 // ================================================================ random
 int kal_random_fill(void* out, kal_uintptr len) {
@@ -296,7 +297,7 @@ int kal_random_fill(void* out, kal_uintptr len) {
     }
     return kal_ok;
 }
-kal_uintptr kal_random_props(void) { return 0; }
+kal_uintptr okpx_random_props(void) { return 0; }
 
 // ================================================================ fs
 namespace {
@@ -402,9 +403,9 @@ int kal_fs_open(kal_dir base, const char* name, kal_uintptr len, kal_uintptr f, 
     *out = kal_file{ pack(fd) };
     return kal_ok;
 }
-void kal_fs_close_dir (kal_dir d)  { const int fd = unpack(d.h); if (fd >= 0) close(fd); }
-void kal_fs_close_file(kal_file f) { const int fd = unpack(f.h); if (fd >= 0) close(fd); }
-kal_stream kal_fs_stream(kal_file f) { return kal_stream{ f.h }; }
+void okpx_fs_close_dir (kal_dir d)  { const int fd = unpack(d.h); if (fd >= 0) close(fd); }
+void okpx_fs_close_file(kal_file f) { const int fd = unpack(f.h); if (fd >= 0) close(fd); }
+kal_stream okpx_fs_stream(kal_file f) { return kal_stream{ f.h }; }
 int kal_fs_seek(kal_file f, kal_i64 off, int whence, kal_u64* result) {
     const int w = whence == KAL_SEEK_SET ? SEEK_SET : whence == KAL_SEEK_CURRENT ? SEEK_CUR : SEEK_END;
     const off_t r = lseek(unpack(f.h), off_t(off), w);
@@ -664,9 +665,9 @@ kal_u64 peak_of(const struct rusage& ru) {
 }
 }  // namespace
 
-kal_uintptr kal_process_props(void) {
+kal_uintptr okpx_process_props(void) {
     return KAL_PROCESS_PROP_TERMINATE | KAL_PROCESS_PROP_STREAM_PASSING | KAL_PROCESS_PROP_EXIT_STATUS
-         | KAL_PROCESS_PROP_CHANNEL | KAL_PROCESS_PROP_JOB | KAL_PROCESS_PROP_NULL_STREAMS
+         | KAL_PROCESS_PROP_PIPE | KAL_PROCESS_PROP_JOB | KAL_PROCESS_PROP_NULL_STREAMS
          | KAL_PROCESS_PROP_OPEN_ID | KAL_PROCESS_PROP_STOP_REQUESTED;
 }
 int kal_process_spawn(const kal_spawn* how, const char* path, kal_uintptr path_len,
@@ -831,7 +832,7 @@ int kal_process_spawn(const kal_spawn* how, const char* path, kal_uintptr path_l
     *out = kal_process{ started_handle(pid) };
     return kal_ok;
 }
-int kal_process_channel(kal_stream* mine, kal_stream* theirs) {
+int kal_process_pipe(kal_stream* mine, kal_stream* theirs) {
     int p[2];
     if (!mine || !theirs) return kal_err_invalid;
     if (pipe(p) != 0) return fail();
@@ -839,7 +840,7 @@ int kal_process_channel(kal_stream* mine, kal_stream* theirs) {
     *mine = kal_stream{ pack(p[0]) }; *theirs = kal_stream{ pack(p[1]) };
     return kal_ok;
 }
-void kal_process_channel_close(kal_stream s) { const int fd = unpack(s.h); if (fd >= 0) close(fd); }
+void okpx_pipe_close(kal_stream s) { const int fd = unpack(s.h); if (fd >= 0) close(fd); }
 static int reap(pid_t pid, int opts, int* status, int* terminated, bool* done) {
     ended_program e{};
     if (!ended_record(pid, &e)) {
@@ -876,7 +877,7 @@ int kal_process_terminate(kal_process p) {
     if (ended_record(pid_of(p), nullptr)) return kal_ok;
     return kill(pid_of(p), SIGTERM) == 0 ? kal_ok : fail();
 }
-void kal_process_close(kal_process p) {
+void okpx_process_close(kal_process p) {
     if (p.h != 0 && !(p.h & (kOpened | kSelf))) ended_forget(pid_of(p));
 }
 int kal_process_self(kal_process* out) {
@@ -925,7 +926,7 @@ int kal_process_job_enter(kal_job* j) {
     return setpgid(0, pid_t(j->h)) == 0 ? kal_ok : fail();
 }
 int kal_process_job_terminate(kal_job j) { return (j.h && killpg(pid_t(j.h), SIGKILL) == 0) ? kal_ok : fail(); }
-void kal_process_job_close(kal_job) {}
+void okpx_job_close(kal_job) {}
 // Declared units, usage and limits are not claimed (KAL_PROCESS_PROP_JOB_OBSERVE,
 // _JOB_USAGE, _JOB_LIMIT_*), and the operations report so (clause 6.2).
 int kal_process_job_create(kal_job*, char*, kal_uintptr, kal_uintptr*) { return kal_err_not_supported; }
@@ -1137,7 +1138,7 @@ int kal_task_wake(const kal_u32* word, kal_uintptr count, kal_uintptr* woken) {
     if (woken) *woken = count < n ? count : n;
     return kal_ok;
 }
-kal_uintptr kal_task_props(void) {
+kal_uintptr okpx_task_props(void) {
     return KAL_TASK_PROP_PREEMPTIVE | KAL_TASK_PROP_PARALLEL | KAL_TASK_PROP_WAIT_TIMEOUT
          | KAL_TASK_PROP_THREAD_LOCAL | KAL_TASK_PROP_PRIORITY;
 }
@@ -1208,7 +1209,7 @@ int kal_exec_map_part(void* r, kal_uintptr off, kal_uintptr size, kal_file f, ka
     return kal_ok;
 }
 void kal_exec_free(void* p, kal_uintptr size) { if (p) munmap(p, size); }
-kal_uintptr kal_exec_props(void) {
+kal_uintptr okpx_exec_props(void) {
     kal_uintptr p = KAL_EXEC_PROP_AVAILABLE | KAL_EXEC_PROP_FILE | KAL_EXEC_PROP_REPUBLISH;
 #if defined(MAP_FIXED_NOREPLACE) || defined(MAP_EXCL)
     p |= KAL_EXEC_PROP_PLACE;
@@ -1289,7 +1290,7 @@ kal_u64 kal_timeout_granularity(void) { return 1000000; }
 // The network's resources are not provided (openkal.net and openkal.datagram
 // are absent), and timeout.h states that the operations of a resource type an
 // implementation withholds report kal_err_not_supported.
-int kal_timeout_accept(kal_net_listener, kal_u64, kal_net_conn*) { return kal_err_not_supported; }
+int kal_timeout_accept(kal_listener, kal_u64, kal_conn*) { return kal_err_not_supported; }
 kal_intptr kal_timeout_recv_from(kal_datagram, void*, kal_uintptr, kal_endpoint*, kal_u64) {
     return -kal_err_not_supported;
 }
@@ -1331,7 +1332,7 @@ int kal_region_discard(void* addr, kal_uintptr len) {
     return posix_madvise(addr, len, POSIX_MADV_DONTNEED) == 0 ? kal_ok : kal_ok;
 }
 void kal_region_release(void* addr, kal_uintptr size) { if (addr) munmap(addr, size); }
-kal_uintptr kal_region_props(void) { return KAL_REGION_PROP_OVERCOMMIT; }
+kal_uintptr okpx_region_props(void) { return KAL_REGION_PROP_OVERCOMMIT; }
 
 // ================================================================ map
 int kal_map_file(kal_file f, kal_u64 offset, kal_uintptr length, kal_uintptr how, void** out) {
@@ -1362,6 +1363,6 @@ int kal_space_start(void (*entry)(void*), void* arg, void*, kal_process* out) {
     *out = kal_process{ started_handle(pid) };
     return kal_ok;
 }
-kal_uintptr kal_space_props(void) { return KAL_SPACE_PROP_CLONE_HANDLES; }
+kal_uintptr okpx_space_props(void) { return KAL_SPACE_PROP_CLONE_HANDLES; }
 
 }  // extern "C"
